@@ -1,0 +1,16 @@
+{
+  "name": "neo-ingestion-service",
+  "version": "1.0.0",
+  "description": "High-concurrency Node.js daemon to fetch NASA NeoWs data and insert into MongoDB",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.5",
+    "express": "^5.2.1",
+    "mongodb": "^6.5.0"
+  }
+}

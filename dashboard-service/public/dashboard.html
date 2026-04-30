@@ -1,0 +1,105 @@
+<!DOCTYPE orbital_ui>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEO Threat Assessment Dashboard</title>
+    <!-- Google Fonts for typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- 3D WebGL Engine -->
+    <script src="https://unpkg.com/globe.gl"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header Section -->
+        <header class="glass-panel main-header">
+            <div class="logo-area">
+                <div class="pulse-dot"></div>
+                <h1>NASA <span class="accent">NEO</span> Threat Assessment</h1>
+            </div>
+            <div class="system-status" style="align-items: center;">
+                <div class="search-container" style="padding: 0; min-width: 250px; position: relative;">
+                    <input type="text" id="searchInput" class="search-input" placeholder="Search Designations..." autocomplete="off" />
+                    <div id="searchDropdown" class="search-dropdown" style="display: none;"></div>
+                </div>
+                <span>System: <span class="status online">ONLINE</span></span>
+                <span>DB TPS: <span id="tps-counter" class="status live">0</span></span>
+                <span>Records: <span id="total-count" class="accent">0</span></span>
+                
+                <div class="mode-toggles">
+                    <button id="mode-neo" class="mode-btn active">NEO</button>
+                    <button id="mode-kessler" class="mode-btn">KESSLER</button>
+                    <button id="mode-fusion" class="mode-btn">FUSION</button>
+                </div>
+
+                <button id="chaosButton" class="defcon-btn">DEFCON 1: CHAOS DEMO</button>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Grid -->
+        <main class="dashboard-grid">
+            
+            <!-- Radar Visualization Panel -->
+            <section class="glass-panel radar-panel">
+                <div class="panel-header">
+                    <h2>Orbital Threat Radar</h2>
+                    <div class="view-toggles">
+                        <button id="view-2d" class="view-btn active">2D TACTICAL</button>
+                        <button id="view-3d" class="view-btn">3D ORBITAL</button>
+                    </div>
+                </div>
+                <div class="canvas-container" id="view-container" style="position: relative;">
+                    <!-- HTML5 Canvas for High-Performance Rendering -->
+                    <canvas id="radarCanvas"></canvas>
+                    <!-- 3D Globe Container (Hidden by default) -->
+                    <div id="globeViz" style="display: none; width: 100%; height: 100%;"></div>
+                    
+                    <!-- Live Impact Feed Overlay -->
+                    <div id="impactFeed" class="impact-feed"></div>
+
+                    <!-- Embedded Google Maps Panel -->
+                    <div id="mapsPanel" class="maps-panel">
+                        <div class="maps-header">
+                            <h3>GEOSPATIAL IMPACT ZONE</h3>
+                            <button id="closeMapsBtn" class="close-maps-btn">&times;</button>
+                        </div>
+                        <iframe id="mapsIframe" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy"></iframe>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Data Table Panel -->
+            <section class="glass-panel table-panel">
+                <div class="panel-header">
+                    <h2>Highest Priority Targets</h2>
+                    <span class="badge red">Critical</span>
+                </div>
+
+                <div class="table-container">
+                    <table id="threatTable">
+                        <thead>
+                            <tr>
+                                <th>Designation</th>
+                                <th>Scale</th>
+                                <th>Energy (MT)</th>
+                                <th>Velocity (km/s)</th>
+                                <th>Diameter (km)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="threatTableBody">
+                            <!-- Populated via Socket.io -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            
+        </main>
+    </div>
+
+    <!-- Socket.io Client Script -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.4.1/socket.io.js"></script>
+    <script src="app.js?v=3"></script>
+</body>
+</html>
