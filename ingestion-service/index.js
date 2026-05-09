@@ -136,11 +136,17 @@ function generateMockAsteroids(count) {
 
 async function fetchNeoData() {
     try {
-        // We will fetch data for the current day
-        const today = new Date().toISOString().split('T')[0];
-        const url = `https://api.nasa.gov/neo/rest/v1/feed?start_date=${today}&end_date=${today}&api_key=${NASA_API_KEY}`;
+        // Fetch data for the past 7 days (maximum allowed by NASA API) to increase data volume
+        const todayDate = new Date();
+        const endDate = todayDate.toISOString().split('T')[0];
         
-        console.log(`[NeoWs] Fetching asteroid data for ${today}...`);
+        const startDateObj = new Date(todayDate);
+        startDateObj.setDate(startDateObj.getDate() - 6); // 7-day inclusive window
+        const startDate = startDateObj.toISOString().split('T')[0];
+
+        const url = `https://api.nasa.gov/neo/rest/v1/feed?start_date=${startDate}&end_date=${endDate}&api_key=${NASA_API_KEY}`;
+        
+        console.log(`[NeoWs] Fetching asteroid data from ${startDate} to ${endDate}...`);
         const response = await fetch(url);
         
         if (!response.ok) {
@@ -150,8 +156,12 @@ async function fetchNeoData() {
         const data = await response.json();
         
         // The API groups asteroids by date. We extract them into a flat array.
-        const asteroids = data.near_earth_objects[today] || [];
-        console.log(`[NeoWs] Retrieved ${asteroids.length} near-earth objects.`);
+        let asteroids = [];
+        for (const date in data.near_earth_objects) {
+            asteroids = asteroids.concat(data.near_earth_objects[date]);
+        }
+        
+        console.log(`[NeoWs] Retrieved ${asteroids.length} near-earth objects from the last 7 days.`);
         
         return asteroids;
     } catch (error) {

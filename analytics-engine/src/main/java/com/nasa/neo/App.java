@@ -12,7 +12,9 @@ import java.util.concurrent.Executors;
 
 public class App {
 
-    private static final String MONGO_URI = "mongodb://127.0.0.1:27017/?replicaSet=rs0";
+    private static final String MONGO_URI = System.getenv("MONGO_URI") != null
+            ? System.getenv("MONGO_URI")
+            : "mongodb://127.0.0.1:27017/?replicaSet=rs0";
     private static final int THREAD_POOL_SIZE = 10;
 
     public static void main(String[] args) {

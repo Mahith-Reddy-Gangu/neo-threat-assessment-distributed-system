@@ -18,7 +18,7 @@ const io = new Server(httpServer);
 app.use(express.json()); // Support JSON body
 app.use(cookieParser());
 
-const JWT_SECRET = 'FAANG_AEROSPACE_SECRET_KEY';
+const JWT_SECRET = process.env.JWT_SECRET || 'FAANG_AEROSPACE_SECRET_KEY';
 const START_TIME = Date.now();
 
 // ============================================================
@@ -159,10 +159,10 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // MySQL Connection Configuration
 const dbConfig = {
-    host: 'localhost',
-    user: 'root',
-    password: 'root',
-    database: 'neo_threat_db'
+    host: process.env.MYSQL_HOST || 'localhost',
+    user: process.env.MYSQL_USER || 'root',
+    password: process.env.MYSQL_PASSWORD || 'root',
+    database: process.env.MYSQL_DATABASE || 'neo_threat_db'
 };
 
 // In-Memory Cache
@@ -227,7 +227,8 @@ async function startServer() {
 
                 // FAANG FLEX: Distributed Cache Layer (Read-Through Pattern)
                 try {
-                    const cacheRes = await fetch('http://localhost:4005/cache/get/dashboard_telemetry');
+                    const BROKER_URL = `http://${process.env.BROKER_HOST || 'localhost'}:4005`;
+                    const cacheRes = await fetch(`${BROKER_URL}/cache/get/dashboard_telemetry`);
                     const cacheData = await cacheRes.json();
                     
                     if (cacheData.hit) {
@@ -274,7 +275,7 @@ async function startServer() {
                 
                 // Write payload to Distributed Cache to protect the DB from further reads
                 try {
-                    await fetch('http://localhost:4005/cache/set', {
+                    await fetch(`http://${process.env.BROKER_HOST || 'localhost'}:4005/cache/set`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({

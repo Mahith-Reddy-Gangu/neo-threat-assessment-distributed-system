@@ -1,27 +1,166 @@
-version: '3.8'
-services:
-  mongodb:
-    image: mongo:latest
-    container_name: neo-mongodb
-    ports:
-      - "27017:27017"
-    # To use Change Streams, MongoDB must run as a Replica Set.
-    # We name it 'rs0'
-    command: ["--replSet", "rs0", "--bind_ip_all"]
-    volumes:
-      - mongodb_data:/data/db
+# ============================================================
+#  NASA NEO Threat Assessment — Full Stack Docker Compose
+#  Single command to run everything: docker compose up --build
+# ============================================================
 
-  mysql:
-    image: mysql:8.0
-    container_name: neo-mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: neo_threat_db
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
+networks:
+  neo-net:
+    driver: bridge
 
 volumes:
   mongodb_data:
   mysql_data:
+
+services:
+
+  # ── 1. MongoDB (Replica Set for Change Streams) ────────────
+  mongodb:
+    image: mongo:7
+    container_name: neo-mongodb
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - neo-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  # ── 2. Replica Set Initializer (one-shot, runs once) ───────
+  mongo-init:
+    image: mongo:7
+    container_name: neo-mongo-init
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - neo-net
+    volumes:
+      - ./mongo-init/init-rs.sh:/init-rs.sh:ro
+    entrypoint: ["bash", "/init-rs.sh"]
+    restart: "no"
+
+  # ── 3. MySQL (Threat Ledger) ────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: neo-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-neo_threat_db}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - neo-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── 4. Broker Service (Cache + Circuit Breaker + PubSub) ───
+  broker-service:
+    build:
+      context: ./broker-service
+    container_name: neo-broker
+    ports:
+      - "4005:4005"
+    networks:
+      - neo-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4005/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  # ── 5. NEO Ingestion Service (NASA API → MongoDB) ──────────
+  ingestion-service:
+    build:
+      context: ./ingestion-service
+    container_name: neo-ingestion
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    environment:
+      NASA_API_KEY: ${NASA_API_KEY:-DEMO_KEY}
+      MONGO_URI: "mongodb://mongodb:27017/?replicaSet=rs0"
+    ports:
+      - "4000:4000"
+    networks:
+      - neo-net
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    restart: unless-stopped
+
+  # ── 6. Kessler Ingestion Service (Celestrak → MongoDB) ─────
+  kessler-ingestion-service:
+    build:
+      context: ./kessler-ingestion-service
+    container_name: neo-kessler
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    environment:
+      MONGO_URI: "mongodb://mongodb:27017/?replicaSet=rs0"
+      DB_NAME: ${MYSQL_DATABASE:-neo_threat_db}
+    networks:
+      - neo-net
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    restart: unless-stopped
+
+  # ── 7. Analytics Engine (Java — Change Stream → MySQL) ─────
+  analytics-engine:
+    build:
+      context: ./analytics-engine
+    container_name: neo-analytics
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+    environment:
+      MONGO_URI: "mongodb://mongodb:27017/?replicaSet=rs0"
+      MYSQL_HOST: mysql
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-neo_threat_db}
+    networks:
+      - neo-net
+    restart: unless-stopped
+
+  # ── 8. Dashboard Service (Web UI + Socket.io) ──────────────
+  dashboard-service:
+    build:
+      context: ./dashboard-service
+    container_name: neo-dashboard
+    depends_on:
+      mysql:
+        condition: service_healthy
+      broker-service:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-neo_threat_db}
+      BROKER_HOST: broker-service
+      JWT_SECRET: ${JWT_SECRET:-FAANG_AEROSPACE_SECRET_KEY}
+    ports:
+      - "3000:3000"
+    networks:
+      - neo-net
+    restart: unless-stopped

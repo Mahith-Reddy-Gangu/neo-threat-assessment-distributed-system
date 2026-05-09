@@ -1,75 +1,71 @@
-# System Startup Guide (Run Sheet)
+# NASA NEO Threat Assessment System — Startup Guide
 
-To run the full NASA NEO Threat Assessment architecture, you need to open **5 separate Command Prompts**. 
+This platform is fully containerized using Docker Compose. All 8 microservices (including databases, replica sets, Node.js ingestion engines, Java analytics engine, and React/HTML dashboard) are managed through a single command.
 
-> **Important Note about Administrator Privileges:**
-> You do **NOT** need to run any of these as Administrator. Standard Command Prompts are perfectly fine. (MySQL runs automatically in the background as a Windows Service, so you never need to start it manually).
+## ⚡ Prerequisites
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running.
+- Port `3000` available for the dashboard.
+- Port `4000`, `4005` available for API services.
+- Ports `27017` (MongoDB) and `3306` (MySQL) available.
 
----
+## 1. Configure Environment Variables
+A `.env` file must exist in the root directory.
+Edit the `.env` file to include your NASA API key. 
 
-### Terminal 1: The Database Buffer (MongoDB)
-This starts the MongoDB Replica Set, which is required for Change Streams to work.
-```cmd
-"C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe" --port 27017 --dbpath "C:\data\db" --replSet rs0
+```env
+NASA_API_KEY=YOUR_KEY_HERE
+MYSQL_ROOT_PASSWORD=root
+MYSQL_DATABASE=neo_threat_db
+JWT_SECRET=FAANG_AEROSPACE_SECRET_KEY
 ```
+*(Get a free NASA API key at: https://api.nasa.gov)*
 
----
-
-### Terminal 2: The Ingestion Daemon (Node.js)
-This fetches real data from NASA (or generates mock data during Chaos Mode).
-```cmd
-cd C:\Users\mahit\OneDrive\Desktop\nasa\ingestion-service
-node index.js
+## 2. Start the Distributed System
+Navigate to the root directory and start the entire stack:
+```bash
+docker compose up --build
 ```
+> **Note:** The first run may take ~2-3 minutes as it compiles the Java analytics engine via Maven inside Docker and pulls the Node base images. Subsequent runs will use the Docker build cache and start in seconds.
 
----
+## 3. Access the Platform
+Once you see logs indicating the services are running, open the dashboard in your browser:
 
-### Terminal 3: The Analytics Engine (Java)
-This runs the multithreaded math algorithms and persists the results to MySQL.
-```cmd
-cd C:\Users\mahit\OneDrive\Desktop\nasa\analytics-engine
-mvn clean compile exec:java
+🔗 **http://localhost:3000**
+
+### Authentication
+The dashboard requires authentication. Use the following credentials:
+| Role | Username | Password |
+|---|---|---|
+| Admin (full access) | `admin` | `admin123` |
+| Viewer (read-only)  | `viewer` | `view123`  |
+
+## 🛠 Features & Testing
+
+### 🌪 Chaos Mode (Stress Testing)
+To demonstrate the platform's ability to handle high-throughput telemetry independently of NASA's API rate limits, enable **Chaos Mode**. 
+You can toggle this inside the dashboard UI, or manually via the ingestion daemon:
+```bash
+curl -X POST http://localhost:4000/api/chaos
 ```
+*When activated, the system instantly blasts mock planetary defense data into the event pipeline to stress-test the Java analytics engine.*
 
----
-
-### Terminal 4: The Dashboard & Broadcasting Server (Node.js)
-This serves the Web UI and manages the WebSocket streams.
-```cmd
-cd C:\Users\mahit\OneDrive\Desktop\nasa\dashboard-service
-node server.js
-```
-
----
-
-### Terminal 5: The Kessler Ingestion Service (Node.js)
-This fetches the active satellite tracking data to populate the Kessler orbital constellation.
-```cmd
-cd C:\Users\mahit\OneDrive\Desktop\nasa\kessler-ingestion-service
-node index.js
-```
-
----
-
-### Terminal 6: The Broker Service — Redis Alternative (Node.js)
-This runs the distributed in-memory cache, Circuit Breaker pattern, WebSocket pub/sub message broker, and Prometheus-style metrics scrape endpoint. The dashboard server automatically uses this as a read-through cache to protect MySQL.
-```cmd
-cd C:\Users\mahit\OneDrive\Desktop\nasa\broker-service
-npm install
-npm start
-```
-
----
-
-### Verification
-Once all 6 terminals are running, open your web browser and go to:
- http://localhost:3000
-
-**Service Health Checks** (confirm each is running):
-| Service | URL |
+### Service Health Checks
+| Service | Health Check URL |
 |---|---|
 | Dashboard | http://localhost:3000/health |
 | Ingestion Daemon | http://localhost:4000/health |
 | Broker / Cache | http://localhost:4005/health |
-| Broker Metrics | http://localhost:4005/metrics |
+| Broker Metrics (Prometheus) | http://localhost:4005/metrics |
 | Circuit Breakers | http://localhost:4005/breaker/nasa_api |
+
+## 🛑 Stopping the System
+
+To gracefully stop all microservices:
+```bash
+docker compose down
+```
+
+To stop and **completely wipe** the persistent databases (MongoDB and MySQL volumes):
+```bash
+docker compose down -v
+```
